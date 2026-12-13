@@ -49,7 +49,8 @@ Example: A wins round 1 → B has 8. B wins → B has 4. B wins → level. A the
 | `game.js` | All the rules (dealing, legal moves, who wins a hand, scoring). Change rules here. |
 | `server.js` | Rooms, seats, timers, and sending each player only their own cards. |
 | `public/index.html` | Everything players see: home, lobby, table, trump picker. |
-| `test/simulate.js` | `npm test` checks the rules and plays 6 full rounds with 4 bot players. |
+| `bot.js` | Computer players. Tap **+ Add bot player** in the lobby to fill empty seats. |
+| `test/` | `npm test` checks the rules and plays full rounds, including with bots. |
 
 Settings you can change when starting: `PORT=4000 npm start`, and `TRUMP_TIME_MS=60000` for a 1-minute trump timer.
 

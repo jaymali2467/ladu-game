@@ -6,10 +6,12 @@ const os = require('os');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
 const G = require('./game');
+const Bot = require('./bot');
 
 const PORT = Number(process.env.PORT) || 3000;
 const TRUMP_TIME_MS = Number(process.env.TRUMP_TIME_MS) || 2 * 60 * 1000; // 2 minutes
 const TRICK_PAUSE_MS = Number(process.env.TRICK_PAUSE_MS ?? 1600);         // show finished hand
+const BOT_DELAY_MS = Number(process.env.BOT_DELAY_MS ?? 900);              // bots 'think' this long
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;                                   // forget empty rooms after 3h
 
 const app = express();
@@ -63,7 +65,7 @@ function viewFor(room, seat) {
     code: room.code,
     mySeat: seat,
     isHost: seat >= 0 && room.seats[seat]?.token === room.hostToken,
-    seats: room.seats.map((p, i) => p && { name: p.name, connected: p.connected, team: G.teamOf(i) }),
+    seats: room.seats.map((p, i) => p && { name: p.name, connected: p.connected, team: G.teamOf(i), bot: !!p.bot }),
     score: room.score,
     roundNo: room.roundNo,
     phase: r ? r.phase : 'lobby',
@@ -98,6 +100,48 @@ function broadcast(room) {
   room.seats.forEach((p, i) => {
     if (p && p.connected && p.socketId) io.to(p.socketId).emit('state', viewFor(room, i));
   });
+  scheduleBot(room);
+}
+
+/** If it's a bot's move, make it after a short, human-like pause. */
+function scheduleBot(room) {
+  clearTimeout(room.botTimer);
+  const r = room.round;
+  if (!r) return;
+  let seat = null;
+  if (r.phase === 'choosingTrump') seat = r.chooser;
+  else if (r.phase === 'playing' && r.turn !== null) seat = r.turn;
+  if (seat === null || !room.seats[seat]?.bot) return;
+  const delay = BOT_DELAY_MS * (0.7 + Math.random() * 0.6);
+  room.botTimer = setTimeout(() => {
+    try {
+      if (r !== room.round) return;
+      if (r.phase === 'choosingTrump' && r.chooser === seat) {
+        const suit = Bot.chooseTrump(r.hands[seat].slice(0, 4));
+        G.chooseTrumpOpen(r, seat, suit);
+        clearTimeout(room.trumpTimer);
+        addLog(room, `${seatName(room, seat)} chose ${suitName(suit)} as trump.`);
+        broadcast(room);
+      } else if (r.phase === 'playing' && r.turn === seat) {
+        doPlay(room, seat, Bot.chooseCard(r, seat));
+      }
+    } catch (e) { console.error('bot error', e); }
+  }, delay);
+}
+
+/** Play a card for a seat (human or bot); pauses to show a finished hand. */
+function doPlay(room, seat, cardId) {
+  const r = room.round;
+  const res = G.playCard(r, seat, String(cardId));
+  broadcast(room);
+  if (res.trickComplete) {
+    setTimeout(() => {
+      if (room.round !== r) return;
+      G.collectTrick(r, res.winner);
+      if (r.phase === 'roundOver') finishRound(room);
+      broadcast(room);
+    }, TRICK_PAUSE_MS);
+  }
 }
 
 function startNextRound(room) {
@@ -160,6 +204,23 @@ io.on('connection', (socket) => {
     attach(r, tok, name);
   });
 
+  socket.on('addBot', () => {
+    if (!room || room.round) return;
+    if (mySeat() === -1) return;
+    const seat = room.seats.findIndex((p) => p === null);
+    if (seat === -1) return fail('Room is full.');
+    const used = new Set(room.seats.filter(Boolean).map((p) => p.name));
+    const name = Bot.BOT_NAMES.find((n) => !used.has(n)) || `Bot ${seat + 1}`;
+    room.seats[seat] = { token: 'bot-' + crypto.randomUUID(), name, bot: true, connected: true, socketId: null };
+    addLog(room, `${name} joined.`);
+    broadcast(room);
+  });
+
+  socket.on('removeBot', (seat) => {
+    if (!room || room.round || mySeat() === -1) return;
+    if (room.seats[seat]?.bot) { room.seats[seat] = null; broadcast(room); }
+  });
+
   socket.on('takeSeat', (seat) => {
     if (!room || room.round) return;
     const from = mySeat();
@@ -199,20 +260,7 @@ io.on('connection', (socket) => {
 
   socket.on('playCard', (cardId) => {
     if (!room?.round) return;
-    const r = room.round;
-    try {
-      const res = G.playCard(r, mySeat(), String(cardId));
-      broadcast(room);
-      if (res.trickComplete) {
-        const roundAtPlay = r;
-        setTimeout(() => {
-          if (room.round !== roundAtPlay) return;
-          G.collectTrick(r, res.winner);
-          if (r.phase === 'roundOver') finishRound(room);
-          broadcast(room);
-        }, TRICK_PAUSE_MS);
-      }
-    } catch (e) { fail(e.message); }
+    try { doPlay(room, mySeat(), cardId); } catch (e) { fail(e.message); }
   });
 
   socket.on('nextRound', () => {
@@ -224,6 +272,7 @@ io.on('connection', (socket) => {
   socket.on('resetMatch', () => {
     if (!room || token !== room.hostToken) return fail('Only the host can reset.');
     clearTimeout(room.trumpTimer);
+    clearTimeout(room.botTimer);
     Object.assign(room, { score: { team: null, points: 0 }, roundNo: 0, chooser: null, round: null });
     addLog(room, 'Host reset the match.');
     broadcast(room);
@@ -237,7 +286,7 @@ io.on('connection', (socket) => {
       // In the lobby, free the seat; during a game, keep it so they can rejoin.
       if (!room.round) {
         room.seats[s] = null;
-        if (room.hostToken === token) room.hostToken = room.seats.find((p) => p)?.token ?? null;
+        if (room.hostToken === token) room.hostToken = room.seats.find((p) => p && !p.bot)?.token ?? null;
       }
       broadcast(room);
     }
@@ -255,7 +304,7 @@ function finishRound(room) {
 setInterval(() => {
   const now = Date.now();
   for (const [code, r] of rooms) {
-    const anyone = r.seats.some((p) => p && p.connected);
+    const anyone = r.seats.some((p) => p && p.connected && !p.bot);
     if (!anyone && now - r.lastActive > ROOM_IDLE_MS) {
       clearTimeout(r.trumpTimer);
       rooms.delete(code);

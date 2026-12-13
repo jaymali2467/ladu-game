@@ -147,6 +147,7 @@
   <div class="small" id="lobbyUrl"></div>
   <div class="seats" id="seats"></div>
   <div class="small">Partners sit opposite each other: <b class="teamA">Team A</b> = seats 1 &amp; 3, <b class="teamB">Team B</b> = seats 2 &amp; 4</div>
+  <button id="botBtn" class="ghost">+ Add bot player</button>
   <button id="startBtn" disabled>Start game</button>
   <button id="leaveBtn" class="ghost">Leave room</button>
 </div>
@@ -235,6 +236,7 @@ $('joinBtn').onclick = () => {
 };
 $('codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
 $('startBtn').onclick = () => socket.emit('startGame');
+$('botBtn').onclick = () => socket.emit('addBot');
 $('leaveBtn').onclick = () => { localStorage.removeItem('ladu_room'); location.href = location.pathname; };
 
 // Room code in the link (?room=ABCD) lets friends join with one tap.
@@ -289,7 +291,12 @@ function renderLobby() {
     d.className = 'seat ' + (i % 2 ? 'B' : 'A');
     d.innerHTML = `<div class="lbl">Seat ${i + 1} · ${TEAM[i % 2]}</div>`;
     if (p) {
-      d.innerHTML += `<div class="nm">${esc(p.name)}${i === S.mySeat ? ' (you)' : ''}</div>`;
+      d.innerHTML += `<div class="nm">${p.bot ? '🤖 ' : ''}${esc(p.name)}${i === S.mySeat ? ' (you)' : ''}</div>`;
+      if (p.bot) {
+        const x = document.createElement('button'); x.className = 'ghost'; x.textContent = 'Remove';
+        x.onclick = () => socket.emit('removeBot', i);
+        d.appendChild(x);
+      }
     } else {
       const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Sit here';
       b.onclick = () => socket.emit('takeSeat', i);
@@ -299,6 +306,7 @@ function renderLobby() {
   });
   const full = S.seats.every(Boolean);
   $('startBtn').disabled = !full;
+  $('botBtn').style.display = full ? 'none' : '';
   $('startBtn').textContent = full ? 'Start game' : `Waiting for players (${S.seats.filter(Boolean).length}/4)`;
 }
 
@@ -324,7 +332,7 @@ function renderTable() {
     const tags = [];
     if (seat === S.chooser) tags.push('picks trump');
     if (r === 2) tags.push('partner');
-    el.innerHTML = `<div class="nm ${TEAMCLS[seat % 2]}" style="${S.turn === seat ? '' : ''}">${esc(p?.name || '—')}</div>
+    el.innerHTML = `<div class="nm ${TEAMCLS[seat % 2]}">${p?.bot ? '🤖 ' : ''}${esc(p?.name || '—')}</div>
       <div class="meta">${TEAM[seat % 2]}${tags.length ? ' · ' + tags.join(' · ') : ''}${p && !p.connected ? ' · <span class="off">offline</span>' : ''}</div>
       <div class="backs">${'<i></i>'.repeat(S.handCounts?.[seat] || 0)}</div>`;
   }

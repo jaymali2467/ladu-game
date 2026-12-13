@@ -20,6 +20,17 @@ function chooseTrump(hand4) {
   return best.s;
 }
 
+/**
+ * Call Ladu only when it can't fail: with no trump and the caller leading,
+ * every card must be a top card of its suit (A; A K; A K Q; ...).
+ */
+function shouldCallLadu(hand4) {
+  return G.SUITS.every((s) => {
+    const mine = hand4.filter((c) => c.s === s).map((c) => c.r);
+    return mine.every((r) => G.RANKS.indexOf(r) < mine.length);
+  });
+}
+
 /** Choose a card id to play for this seat. */
 function chooseCard(round, seat) {
   const legalIds = G.legalCards(round, seat);
@@ -57,4 +68,4 @@ function chooseCard(round, seat) {
   return lowest(plain.length ? plain : legal).id;
 }
 
-module.exports = { BOT_NAMES, chooseTrump, chooseCard };
+module.exports = { BOT_NAMES, chooseTrump, chooseCard, shouldCallLadu };

@@ -10,6 +10,7 @@ const Bot = require('./bot');
 
 const PORT = Number(process.env.PORT) || 3000;
 const TRUMP_TIME_MS = Number(process.env.TRUMP_TIME_MS) || 2 * 60 * 1000; // 2 minutes
+const LADU_WINDOW_MS = Number(process.env.LADU_WINDOW_MS) || 15 * 1000;    // time to call Ladu
 const TRICK_PAUSE_MS = Number(process.env.TRICK_PAUSE_MS ?? 1600);         // show finished hand
 const BOT_DELAY_MS = Number(process.env.BOT_DELAY_MS ?? 900);              // bots 'think' this long
 const ROOM_IDLE_MS = 3 * 60 * 60 * 1000;                                   // forget empty rooms after 3h
@@ -36,7 +37,7 @@ function newRoom() {
     code: makeCode(),
     seats: [null, null, null, null], // {token, name, socketId, connected}
     hostToken: null,
-    score: { team: null, points: 0 },
+    score: { team: null, points: 0n },
     roundNo: 0,
     chooser: null,
     round: null,
@@ -66,7 +67,7 @@ function viewFor(room, seat) {
     mySeat: seat,
     isHost: seat >= 0 && room.seats[seat]?.token === room.hostToken,
     seats: room.seats.map((p, i) => p && { name: p.name, connected: p.connected, team: G.teamOf(i), bot: !!p.bot }),
-    score: room.score,
+    score: sc(room.score),
     roundNo: room.roundNo,
     phase: r ? r.phase : 'lobby',
     log: room.log.slice(-8),
@@ -80,13 +81,23 @@ function viewFor(room, seat) {
     trumpMethod: r.trumpMethod,
     trumpCard: r.trumpCard,
     trumpDeadline: r.phase === 'choosingTrump' ? r.trumpDeadline : null,
+    laduDeadline: r.phase === 'laduWindow' ? r.laduDeadline : null,
+    passed: r.passed,
+    mode: r.mode,
+    ladu: r.ladu && { caller: r.ladu.caller, bet: r.ladu.bet.toString() },
+    players: r.players,
+    maxBet: G.MAX_LADU_BET.toString(),
     turn: r.turn,
     leader: r.leader,
     trick: r.trick,
     tricksWon: r.tricksWon,
     handsPlayed: r.handsPlayed,
     lastTrick: r.lastTrick,
-    result: r.result,
+    result: r.result && {
+      ...r.result,
+      bet: r.result.bet?.toString(),
+      scoreChange: r.result.scoreChange && { before: sc(r.result.scoreChange.before), after: sc(r.result.scoreChange.after) },
+    },
     handCounts: r.hands.map((h, i) => (r.revealed ? h.length : Math.min(4, h.length))),
     hand: seat >= 0 ? G.visibleHand(r, seat) : [],
     legal: seat >= 0 ? G.legalCards(r, seat) : [],
@@ -94,6 +105,9 @@ function viewFor(room, seat) {
   });
   return v;
 }
+
+/** BigInt can't go over the wire as-is: send points as a string. */
+const sc = (s) => ({ team: s.team, points: s.points.toString() });
 
 function broadcast(room) {
   room.lastActive = Date.now();
@@ -108,6 +122,21 @@ function scheduleBot(room) {
   clearTimeout(room.botTimer);
   const r = room.round;
   if (!r) return;
+  if (r.phase === 'laduWindow') {
+    const bots = [0, 1, 2, 3].filter((i) => room.seats[i]?.bot && !r.passed[i]);
+    if (!bots.length) return;
+    room.botTimer = setTimeout(() => {
+      if (r !== room.round || r.phase !== 'laduWindow') return;
+      for (const i of bots) {
+        if (Bot.shouldCallLadu(r.hands[i].slice(0, 4))) return doCallLadu(room, i, '1');
+      }
+      let allPassed = false;
+      for (const i of bots) allPassed = G.passLadu(r, i);
+      if (allPassed) closeLaduWindow(room);
+      broadcast(room);
+    }, BOT_DELAY_MS * (0.7 + Math.random() * 0.6));
+    return;
+  }
   let seat = null;
   if (r.phase === 'choosingTrump') seat = r.chooser;
   else if (r.phase === 'playing' && r.turn !== null) seat = r.turn;
@@ -148,9 +177,23 @@ function startNextRound(room) {
   room.roundNo++;
   room.chooser = room.chooser === null ? crypto.randomInt(4) : G.nextSeat(room.chooser);
   room.round = G.startRound(room.chooser);
-  room.round.trumpDeadline = Date.now() + TRUMP_TIME_MS;
+  room.round.laduDeadline = Date.now() + LADU_WINDOW_MS;
   const t = G.teamOf(room.chooser);
   addLog(room, `Round ${room.roundNo}: ${seatName(room, room.chooser)} picks trump. ${TEAM[t]} needs 5, ${TEAM[1 - t]} needs 4.`);
+  clearTimeout(room.trumpTimer);
+  clearTimeout(room.windowTimer);
+  const r = room.round;
+  room.windowTimer = setTimeout(() => {
+    if (room.round === r && r.phase === 'laduWindow') { closeLaduWindow(room); broadcast(room); }
+  }, LADU_WINDOW_MS);
+}
+
+/** Nobody called Ladu: the trump picker now gets their 2 minutes. */
+function closeLaduWindow(room) {
+  const r = room.round;
+  clearTimeout(room.windowTimer);
+  G.closeLaduWindow(r);
+  r.trumpDeadline = Date.now() + TRUMP_TIME_MS;
   clearTimeout(room.trumpTimer);
   room.trumpTimer = setTimeout(() => {
     const r = room.round;
@@ -161,6 +204,17 @@ function startNextRound(room) {
     }
   }, TRUMP_TIME_MS);
 }
+
+function doCallLadu(room, seat, bet) {
+  const r = room.round;
+  G.callLadu(r, seat, bet);
+  clearTimeout(room.windowTimer);
+  clearTimeout(room.trumpTimer);
+  addLog(room, `🟡 ${seatName(room, seat)} called LADU for ${fmtNum(r.ladu.bet)} Ladu! ${seatName(room, G.partnerOf(seat))} sits out.`);
+  broadcast(room);
+}
+
+const fmtNum = (n) => n.toLocaleString('en-IN');
 
 const suitName = (s) => ({ S: 'Spades ♠', H: 'Hearts ♥', D: 'Diamonds ♦', C: 'Clubs ♣' })[s];
 
@@ -238,6 +292,17 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  socket.on('callLadu', (bet) => {
+    if (!room?.round) return;
+    try { doCallLadu(room, mySeat(), bet); } catch (e) { fail(e.message); }
+  });
+
+  socket.on('passLadu', () => {
+    if (!room?.round || mySeat() === -1) return;
+    if (G.passLadu(room.round, mySeat())) closeLaduWindow(room);
+    broadcast(room);
+  });
+
   socket.on('chooseTrump', (suit) => {
     if (!room?.round) return;
     try {
@@ -273,7 +338,8 @@ io.on('connection', (socket) => {
     if (!room || token !== room.hostToken) return fail('Only the host can reset.');
     clearTimeout(room.trumpTimer);
     clearTimeout(room.botTimer);
-    Object.assign(room, { score: { team: null, points: 0 }, roundNo: 0, chooser: null, round: null });
+    clearTimeout(room.windowTimer);
+    Object.assign(room, { score: { team: null, points: 0n }, roundNo: 0, chooser: null, round: null });
     addLog(room, 'Host reset the match.');
     broadcast(room);
   });
@@ -296,8 +362,15 @@ io.on('connection', (socket) => {
 function finishRound(room) {
   const r = room.round;
   const { winnerTeam, tricksWon } = r.result;
-  const change = G.applyScore(room.score, winnerTeam);
-  r.result.scoreChange = change;
+  if (r.mode === 'ladu') {
+    const { caller, bet } = r.ladu;
+    r.result.scoreChange = G.applyLaduScore(room.score, G.teamOf(caller), bet, r.result.success);
+    addLog(room, r.result.success
+      ? `${seatName(room, caller)} made the LADU! ${TEAM[G.teamOf(caller)]} sheds ${fmtNum(bet)} Ladu.`
+      : `${seatName(room, caller)} lost the LADU. ${TEAM[G.teamOf(caller)]} gets ${fmtNum(2n * bet)} Ladu.`);
+    return;
+  }
+  r.result.scoreChange = G.applyScore(room.score, winnerTeam);
   addLog(room, `${TEAM[winnerTeam]} won the round (${tricksWon[0]}–${tricksWon[1]} hands).`);
 }
 

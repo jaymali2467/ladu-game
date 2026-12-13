@@ -36,12 +36,30 @@ Stop the server with `Ctrl + C`.
 - **Who leads first:** the trump picker. *(Assumption, change in `game.js` → `leader` if your version differs.)*
 
 ### Points
+32 points = 1 **Ladu**. The scoreboard shows e.g. "1 Ladu + 8 pts".
+
 Only one team carries points at a time.
 - Nobody has points → the losing team gets **+8**.
 - The team carrying points loses again → **+8** more.
 - The team carrying points wins → **−4**.
 
 Example: A wins round 1 → B has 8. B wins → B has 4. B wins → level. A then loses → A has 8.
+
+## Calling LADU
+
+Right after the first 4 cards are dealt, everyone gets **15 seconds** to call Ladu (or Pass). Trump picking starts after that.
+
+- Call it when you're sure your 4 cards win **all 4 hands**.
+- **No trump** in a Ladu. If someone can't follow suit, their card just loses.
+- Your **partner sits out**: it's you against both opponents, 3 cards per hand.
+- You **lead every hand**. The Ladu ends the moment you lose a hand.
+- Bet any number of Ladus, from 1 up to **4,503,599,627,370,495** (half of the largest whole number JavaScript can count exactly).
+- **Win:** your team sheds the bet. Anything left over goes to the other team. *You carry 1 Ladu, bet 4 and win → the other team carries 3.*
+- **Lose:** your team gets **double** the bet. *You carry 1 Ladu, bet 4 and lose → you carry 9.*
+- After a Ladu the round is over. The cards are reshuffled, and the trump picker passes left as usual.
+- Not yet: over-bidding (another player outbidding your Ladu).
+
+Bots call Ladu only with an unbeatable hand (like A + A + A + A, or A K of one suit + 2 aces), and they bet 1.
 
 ## Project layout
 

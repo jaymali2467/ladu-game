@@ -27,9 +27,10 @@ srv.stdout.once('data', async () => {
   assert.strictEqual(st.seats.filter((p) => p.bot).length, 3);
   s.emit('startGame');
 
-  for (let round = 1; round <= 8; round++) {
+  for (let round = 1; round <= 20; round++) {
     await until(() => st.roundNo === round && st.phase !== 'lobby', 'round start');
     while (st.phase !== 'roundOver') {
+      if (st.phase === 'laduWindow' && !st.passed[st.mySeat]) { s.emit('passLadu'); await until(() => st.passed[st.mySeat] || st.phase !== 'laduWindow', 'pass'); }
       if (st.phase === 'choosingTrump' && st.chooser === st.mySeat) s.emit('chooseTrump', st.hand[0].s);
       if (st.phase === 'playing' && st.turn === st.mySeat && st.legal.length) {
         const before = st.handsPlayed * 4 + st.trick.length;
@@ -39,12 +40,13 @@ srv.stdout.once('data', async () => {
       await wait(5);
     }
     const tw = st.result.tricksWon;
+    if (st.result.mode === 'ladu') { console.log(`  round ${round}: a bot called LADU → ${st.result.success ? 'made it' : 'lost'}`); s.emit('nextRound'); continue; }
     assert.ok(tw[st.chooserTeam] === 5 || tw[1 - st.chooserTeam] === 4, 'stops when decided');
     console.log(`  round ${round}: picker seat ${st.chooser + 1}${st.seats[st.chooser].bot ? ' (bot)' : ' (me)'}, trump ${st.trump}, hands ${tw[0]}–${tw[1]}`);
     s.emit('nextRound');
   }
   assert.deepStrictEqual(errors, []);
-  console.log('✔ 3 bots + 1 player completed 8 rounds with no errors');
+  console.log('✔ 3 bots + 1 player completed 20 rounds with no errors');
   s.close(); srv.kill(); process.exit(0);
 });
-setTimeout(() => { console.error('timed out'); srv.kill(); process.exit(1); }, 60000);
+setTimeout(() => { console.error('timed out'); srv.kill(); process.exit(1); }, 90000);

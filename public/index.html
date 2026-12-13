@@ -97,7 +97,12 @@
   /* Overlays */
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
   .overlay.on { display: flex; }
-  /* Keep the chooser's 4 cards visible below the trump picker */
+  /* Keep the player's 4 cards visible below the picker */
+  #laduOverlay { bottom: 140px; background: rgba(0,0,0,.35); align-items: flex-end; }
+  #laduOverlay .modal { padding: 12px 14px; }
+  .betRow { display: flex; gap: 8px; margin: 10px 0; }
+  .betRow input { text-align: center; font-size: 20px; font-weight: 700; }
+  .laduPill { background: var(--gold); color: var(--ink); font-weight: 800; }
   #trumpOverlay { bottom: 140px; background: rgba(0,0,0,.35); align-items: flex-end; }
   #trumpOverlay .modal { padding: 12px 14px; }
   #trumpOverlay .suits { margin: 8px 0; }
@@ -187,6 +192,21 @@
   </div>
 </div>
 
+<!-- LADU CALL WINDOW -->
+<div class="overlay" id="laduOverlay">
+  <div class="modal">
+    <h2>Call LADU?</h2>
+    <div class="small">Sure your 4 cards win all 4 hands? No trump, your partner sits out, you lead every hand.
+      Win: your team sheds the bet. Lose: your team gets double.</div>
+    <div class="timer" id="laduTimer">0:15</div>
+    <div class="betRow">
+      <input id="betIn" type="text" inputmode="numeric" pattern="[0-9]*" value="1" maxlength="16" aria-label="Ladus to bet">
+      <button id="callLaduBtn">Call LADU</button>
+    </div>
+    <button class="ghost" id="passLaduBtn" style="width:100%">Pass</button>
+  </div>
+</div>
+
 <!-- ROUND OVER -->
 <div class="overlay" id="roundOverlay">
   <div class="modal" id="roundModal"></div>
@@ -237,6 +257,14 @@ $('joinBtn').onclick = () => {
 $('codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
 $('startBtn').onclick = () => socket.emit('startGame');
 $('botBtn').onclick = () => socket.emit('addBot');
+$('callLaduBtn').onclick = () => {
+  const v = $('betIn').value.trim();
+  if (!/^\d+$/.test(v) || BigInt(v) < 1n) return toast('Enter how many Ladus to bet (1 or more)');
+  if (S && BigInt(v) > BigInt(S.maxBet)) return toast('Max bet is ' + fmt(S.maxBet) + ' Ladus');
+  socket.emit('callLadu', v);
+};
+$('passLaduBtn').onclick = () => socket.emit('passLadu');
+$('betIn').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
 $('leaveBtn').onclick = () => { localStorage.removeItem('ladu_room'); location.href = location.pathname; };
 
 // Room code in the link (?room=ABCD) lets friends join with one tap.
@@ -313,13 +341,17 @@ function renderLobby() {
 function renderTable() {
   const myTeam = S.mySeat % 2;
   $('roomPill').textContent = `Room ${S.code} · Round ${S.roundNo}`;
-  $('trumpPill').innerHTML = S.trump
+  const isLadu = S.mode === 'ladu';
+  $('trumpPill').className = 'pill ' + (isLadu ? 'laduPill' : 'trumpPill');
+  if (isLadu) $('trumpPill').innerHTML = `🟡 LADU · ${esc(nameOf(S.ladu.caller))} bets ${fmt(S.ladu.bet)}`;
+  else $('trumpPill').innerHTML = S.trump
     ? `Trump: <span style="color:${RED[S.trump] ? 'var(--red)' : 'var(--ink)'}">${SUIT[S.trump]} ${SUIT_NAME[S.trump]}</span>`
     : 'Trump: choosing…';
   const ct = S.chooserTeam;
   const tw = S.tricksWon || [0, 0];
-  $('targetPill').innerHTML =
-    `<b class="${TEAMCLS[ct]}">${TEAM[ct]} ${tw[ct]}/5</b> · <b class="${TEAMCLS[1 - ct]}">${TEAM[1 - ct]} ${tw[1 - ct]}/4</b>`;
+  $('targetPill').innerHTML = isLadu
+    ? `No trump · ${esc(nameOf(S.ladu.caller))} needs all 4: <b>${tw[S.ladu.caller % 2]}/4</b>`
+    : `<b class="${TEAMCLS[ct]}">${TEAM[ct]} ${tw[ct]}/5</b> · <b class="${TEAMCLS[1 - ct]}">${TEAM[1 - ct]} ${tw[1 - ct]}/4</b>`;
   $('scorePill').innerHTML = scoreText(S.score);
 
   // Other players
@@ -330,7 +362,10 @@ function renderTable() {
     const el = $('pl' + r);
     el.className = 'player p' + r + (S.turn === seat ? ' turn' : '');
     const tags = [];
-    if (seat === S.chooser) tags.push('picks trump');
+    if (isLadu && seat === S.ladu.caller) tags.push('called LADU');
+    else if (isLadu && !S.players.includes(seat)) tags.push('sits out');
+    else if (!isLadu && seat === S.chooser) tags.push('picks trump');
+    if (S.phase === 'laduWindow' && S.passed?.[seat]) tags.push('passed');
     if (r === 2) tags.push('partner');
     el.innerHTML = `<div class="nm ${TEAMCLS[seat % 2]}">${p?.bot ? '🤖 ' : ''}${esc(p?.name || '—')}</div>
       <div class="meta">${TEAM[seat % 2]}${tags.length ? ' · ' + tags.join(' · ') : ''}${p && !p.connected ? ' · <span class="off">offline</span>' : ''}</div>
@@ -341,7 +376,8 @@ function renderTable() {
   const tr = $('trick'); tr.innerHTML = '';
   const trick = S.trick || [];
   let winSeat = null;
-  if (trick.length === 4) winSeat = winnerOf(trick, S.trump);
+  const trickSize = (S.players || [0, 1, 2, 3]).length;
+  if (trick.length === trickSize) winSeat = winnerOf(trick, S.trump);
   trick.forEach(({ seat, card }) => tr.appendChild(cardEl(card, 't' + rel(seat) + (seat === winSeat ? ' win' : ''))));
 
   // Center message
@@ -349,17 +385,20 @@ function renderTable() {
   let msg = '';
   if (S.phase === 'choosingTrump' && S.mySeat !== S.chooser) {
     msg = `<b>${esc(nameOf(S.chooser))}</b> is choosing the trump…<br><span class="timer" id="waitTimer"></span>`;
-  } else if (trick.length === 4 && winSeat !== null) {
-    msg = '';
+  } else if (S.phase === 'laduWindow' && (S.passed?.[S.mySeat])) {
+    msg = `Waiting to see if anyone calls <b>LADU</b>…<br><span class="timer" id="waitLadu"></span>`;
   }
   cm.style.display = msg ? 'block' : 'none';
   cm.innerHTML = msg;
 
   // Hint line
   let hint = '';
-  if (S.phase === 'choosingTrump') hint = 'Your first 4 cards. The other 4 come after trump is chosen.';
+  if (S.phase === 'laduWindow') hint = 'Your first 4 cards. Anyone can call LADU now.';
+  else if (S.phase === 'choosingTrump') hint = 'Your first 4 cards. The other 4 come after trump is chosen.';
+  else if (isLadu && !S.players.includes(S.mySeat)) hint = 'Your partner called LADU: you sit out this round.';
   else if (S.phase === 'playing') {
-    if (trick.length === 4) hint = `${esc(nameOf(winSeat))} wins this hand`;
+    if (isLadu && !S.players.includes(S.mySeat)) { /* keep sit-out hint */ }
+    else if (trick.length === trickSize) hint = `${esc(nameOf(winSeat))} wins this hand`;
     else if (S.turn === S.mySeat) hint = selected ? 'Tap the card again to play it' : (trick.length ? `Your turn: follow ${SUIT_NAME[trick[0].card.s]} if you can` : 'Your turn: lead any card');
     else hint = `Waiting for ${esc(nameOf(S.turn))}…`;
   }
@@ -381,13 +420,21 @@ function renderTable() {
 
   $('log').innerHTML = (S.log || []).slice(-4).map(esc).join('<br>');
 
+  renderLaduCall();
   renderTrumpPicker();
   renderRoundOver();
 }
 
+function fmt(n) { return BigInt(n).toLocaleString('en-IN'); }
+/** 32 points (kaya) = 1 Ladu */
+function ladus(points) {
+  const p = BigInt(points || 0), l = p / 32n, r = p % 32n;
+  if (p === 0n) return '0 pts';
+  return [l ? `${fmt(l)} Ladu` : '', r ? `${r} pts` : ''].filter(Boolean).join(' + ');
+}
 function scoreText(sc) {
-  if (!sc || !sc.points) return 'Level (0 pts)';
-  return `<b class="${TEAMCLS[sc.team]}">${TEAM[sc.team]}: ${sc.points} pts</b>`;
+  if (!sc || BigInt(sc.points || 0) === 0n) return 'Level (0 pts)';
+  return `<b class="${TEAMCLS[sc.team]}">${TEAM[sc.team]}: ${ladus(sc.points)}</b>`;
 }
 
 function winnerOf(trick, trump) {
@@ -398,6 +445,13 @@ function winnerOf(trick, trump) {
     if ((b.s === trump && a.s !== trump) || (b.s === a.s && V[b.r] > V[a.r])) if (b.s === led || b.s === trump) best = t;
   }
   return best.seat;
+}
+
+function renderLaduCall() {
+  const mine = S.phase === 'laduWindow' && !S.passed?.[S.mySeat];
+  const ov = $('laduOverlay');
+  if (mine && !ov.classList.contains('on')) $('betIn').value = '1';
+  ov.classList.toggle('on', mine);
 }
 
 function renderTrumpPicker() {
@@ -432,12 +486,27 @@ function renderRoundOver() {
   const { winnerTeam, tricksWon, scoreChange } = S.result;
   const mine = winnerTeam === S.mySeat % 2;
   const ct = S.chooserTeam;
+  if (S.result.mode === 'ladu') {
+    const r = S.result, who = esc(nameOf(r.caller));
+    $('roundModal').innerHTML = `
+      <h2>${r.success ? `🟡 ${who} made the LADU!` : `${who} lost the LADU`}</h2>
+      <p>${r.success
+        ? `Won all 4 hands. <b class="${TEAMCLS[r.caller % 2]}">${TEAM[r.caller % 2]}</b> sheds ${fmt(r.bet)} Ladu.`
+        : `Lost hand ${r.handsPlayed} of 4. <b class="${TEAMCLS[r.caller % 2]}">${TEAM[r.caller % 2]}</b> gets ${fmt(2n * BigInt(r.bet))} Ladu (double the bet of ${fmt(r.bet)}).`}</p>
+      <p>Points: ${scoreText(scoreChange.before)} → ${scoreText(scoreChange.after)}</p>
+      <p class="small">Next round: <b>${esc(nameOf((S.chooser + 1) % 4))}</b> picks the trump.</p>
+      <button id="nextBtn">Next round</button>
+      ${S.isHost ? '<br><br><button class="ghost" id="resetBtn">Reset match (host)</button>' : ''}`;
+    $('nextBtn').onclick = () => socket.emit('nextRound');
+    if (S.isHost) $('resetBtn').onclick = () => socket.emit('resetMatch');
+    return;
+  }
   $('roundModal').innerHTML = `
     <h2>${mine ? 'You won the round! 🎉' : 'Round lost'}</h2>
     <p><b class="${TEAMCLS[winnerTeam]}">${TEAM[winnerTeam]}</b> wins round ${S.roundNo}</p>
     <p class="small">${TEAM[ct]} needed 5 and made ${tricksWon[ct]} · ${TEAM[1 - ct]} needed 4 and made ${tricksWon[1 - ct]}${S.result.handsPlayed < 8 ? ` · decided after ${S.result.handsPlayed} hands` : ''}</p>
     <p>Points: ${scoreText(scoreChange.before)} → ${scoreText(scoreChange.after)}</p>
-    <p class="small">Losing adds 8 points to the loser. Winning removes 4 from the team carrying points.</p>
+    <p class="small">Losing adds 8 points to the loser. Winning removes 4 from the team carrying points. 32 points = 1 Ladu.</p>
     <p class="small">Next round: <b>${esc(nameOf((S.chooser + 1) % 4))}</b> picks the trump.</p>
     <button id="nextBtn">Next round</button>
     ${S.isHost ? '<br><br><button class="ghost" id="resetBtn">Reset match (host)</button>' : ''}`;
@@ -446,13 +515,16 @@ function renderRoundOver() {
 }
 function confirmReset() { return true; } // kept simple: no browser dialogs
 
-function hideOverlays() { $('trumpOverlay').classList.remove('on'); $('roundOverlay').classList.remove('on'); }
+function hideOverlays() { $('laduOverlay').classList.remove('on'); $('trumpOverlay').classList.remove('on'); $('roundOverlay').classList.remove('on'); }
 
 // Countdown for the trump timer
 setInterval(() => {
-  if (!S || S.phase !== 'choosingTrump' || !S.trumpDeadline) return;
-  const left = Math.max(0, Math.round((S.trumpDeadline - (Date.now() + clockSkew)) / 1000));
+  if (!S) return;
+  const dl = S.phase === 'choosingTrump' ? S.trumpDeadline : S.phase === 'laduWindow' ? S.laduDeadline : null;
+  if (!dl) return;
+  const left = Math.max(0, Math.round((dl - (Date.now() + clockSkew)) / 1000));
   const txt = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  for (const id of ['laduTimer', 'waitLadu']) { const e = $(id); if (e) e.textContent = txt; }
   const a = $('trumpTimer'); if (a) a.textContent = txt;
   const b = $('waitTimer'); if (b) b.textContent = txt;
 }, 250);

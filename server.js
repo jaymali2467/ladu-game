@@ -84,7 +84,11 @@ function viewFor(room, seat) {
     laduDeadline: r.phase === 'laduWindow' ? r.laduDeadline : null,
     passed: r.passed,
     mode: r.mode,
-    ladu: r.ladu && { caller: r.ladu.caller, bet: r.ladu.bet.toString() },
+    ladu: r.ladu && {
+      caller: r.ladu.caller,
+      bet: r.ladu.bet.toString(),
+      partnerCards: seat === r.ladu.caller ? r.ladu.partnerCards : null, // caller only
+    },
     players: r.players,
     maxBet: G.MAX_LADU_BET.toString(),
     turn: r.turn,

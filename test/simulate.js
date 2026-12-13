@@ -136,8 +136,12 @@ srv.stdout.once('data', async () => {
     const laduRound = round === 3 || round === 7;
     if (laduRound) {
       const caller = (ch + 1) % 4;
+      const partnerHand = bots[(caller + 2) % 4].st.hand.map((x) => x.id).sort().join();
       bots[caller].s.emit('callLadu', '2');
       await until(() => bots.every((b) => b.st.mode === 'ladu' && b.st.phase === 'playing'), 'ladu start');
+      const seen = bots[caller].st.ladu.partnerCards;
+      assert.strictEqual(seen.map((x) => x.id).sort().join(), partnerHand, 'caller sees partner\'s 4 cards');
+      bots.forEach((b) => { if (b.i !== caller) assert.strictEqual(b.st.ladu.partnerCards, null, 'nobody else sees them'); });
       assert.strictEqual(bots[(caller + 2) % 4].st.hand.length, 0, 'partner has no cards to play');
       assert.strictEqual(bots[0].st.trump, null);
     } else {

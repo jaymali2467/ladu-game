@@ -52,6 +52,7 @@ Right after the first 4 cards are dealt, everyone gets **15 seconds** to call La
 - Call it when you're sure your 4 cards win **all 4 hands**.
 - **No trump** in a Ladu. If someone can't follow suit, their card just loses.
 - Your **partner sits out**: it's you against both opponents, 3 cards per hand.
+- After you call, **only you** see your partner's 4 cards (face up at the top), so you know which cards the opponents can't have. Nobody else sees them.
 - You **lead every hand**. The Ladu ends the moment you lose a hand.
 - Bet any number of Ladus, from 1 up to **4,503,599,627,370,495** (half of the largest whole number JavaScript can count exactly).
 - **Win:** your team sheds the bet. Anything left over goes to the other team. *You carry 1 Ladu, bet 4 and win → the other team carries 3.*

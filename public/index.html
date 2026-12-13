@@ -65,6 +65,11 @@
   .backs i { width: 14px; height: 20px; border-radius: 3px; background: repeating-linear-gradient(45deg,#8b1e1e,#8b1e1e 3px,#a83232 3px,#a83232 6px);
     border: 1px solid #fff; margin-left: -6px; }
   .backs i:first-child { margin-left: 0; }
+  .peek { display: flex; justify-content: center; gap: 3px; margin-top: 4px; }
+  .peek .card { width: 36px; height: 50px; border-radius: 5px; }
+  .peek .card .tl { font-size: 11px; top: 2px; left: 3px; }
+  .peek .card .mid { font-size: 18px; padding-top: 8px; }
+  .peekLbl { font-size: 11px; color: var(--gold); margin-top: 3px; }
 
   .trickArea { position: absolute; left: 50%; top: 45%; width: 200px; height: 200px; transform: translate(-50%,-50%); }
   .trickArea .card { position: absolute; }
@@ -370,6 +375,13 @@ function renderTable() {
     el.innerHTML = `<div class="nm ${TEAMCLS[seat % 2]}">${p?.bot ? '🤖 ' : ''}${esc(p?.name || '—')}</div>
       <div class="meta">${TEAM[seat % 2]}${tags.length ? ' · ' + tags.join(' · ') : ''}${p && !p.connected ? ' · <span class="off">offline</span>' : ''}</div>
       <div class="backs">${'<i></i>'.repeat(S.handCounts?.[seat] || 0)}</div>`;
+    const peek = isLadu && r === 2 && S.ladu.partnerCards;
+    if (peek) {
+      const row = document.createElement('div'); row.className = 'peek';
+      peek.forEach((c) => row.appendChild(cardEl(c)));
+      el.appendChild(row);
+      el.insertAdjacentHTML('beforeend', '<div class="peekLbl">Partner\'s cards (only you see these, not in play)</div>');
+    }
   }
 
   // Trick in the middle (or the last finished one while paused)

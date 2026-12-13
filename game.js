@@ -107,8 +107,10 @@ function callLadu(round, seat, rawBet) {
   if (round.phase !== 'laduWindow') throw new Error('Too late to call Ladu');
   const bet = parseBet(rawBet);
   round.mode = 'ladu';
-  round.ladu = { caller: seat, bet };
   const partner = partnerOf(seat);
+  // The partner sits out; only the caller gets to see the partner's 4 cards,
+  // so they know which cards the opponents can't be holding.
+  round.ladu = { caller: seat, bet, partnerCards: sortHand(round.hands[partner].slice(0, 4), null) };
   round.players = [seat, nextSeat(seat), nextSeat(partner)];
   round.hands = round.hands.map((h, i) => (i === partner ? [] : h.slice(0, 4)));
   round.trump = null;

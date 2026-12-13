@@ -1,0 +1,20 @@
+{
+  "name": "ladu-game",
+  "version": "0.1.0",
+  "description": "Ladu - a 4-player Marathi trump card game you can play in the browser",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/simulate.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

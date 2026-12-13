@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ladu</title>
+<style>
+  :root {
+    --felt: #1f5f3f; --felt-dark: #164a31; --gold: #f2c14e; --ink: #1b1b1b;
+    --teamA: #4fa3ff; --teamB: #ff8a4f; --red: #d12a2a; --panel: rgba(0,0,0,.28);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(ellipse at center, var(--felt) 0%, var(--felt-dark) 100%);
+    color: #fff; overflow: hidden; user-select: none;
+  }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 10px 16px;
+    background: var(--gold); color: var(--ink); font-weight: 700; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.ghost { background: rgba(255,255,255,.14); color: #fff; font-weight: 600; }
+  input { font: inherit; padding: 10px 12px; border-radius: 10px; border: 0; width: 100%; }
+  .screen { display: none; height: 100%; }
+  .screen.on { display: flex; }
+  .teamA { color: var(--teamA); } .teamB { color: var(--teamB); }
+
+  /* Home */
+  #home { flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; }
+  #home h1 { font-size: 56px; margin: 0; letter-spacing: 2px; color: var(--gold); text-shadow: 0 3px 0 rgba(0,0,0,.3); }
+  #home .sub { opacity: .8; margin-top: -8px; }
+  .box { background: var(--panel); padding: 18px; border-radius: 14px; width: 100%; max-width: 340px;
+    display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; gap: 8px; }
+  .row input { text-transform: uppercase; letter-spacing: 3px; }
+
+  /* Lobby */
+  #lobby { flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 20px; }
+  .code { font-size: 44px; font-weight: 800; letter-spacing: 8px; color: var(--gold); }
+  .seats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 380px; }
+  .seat { background: var(--panel); border-radius: 12px; padding: 12px; min-height: 64px; border: 2px solid transparent; }
+  .seat.A { border-color: var(--teamA); } .seat.B { border-color: var(--teamB); }
+  .seat .lbl { font-size: 12px; opacity: .7; }
+  .seat .nm { font-weight: 700; font-size: 17px; }
+  .seat button { padding: 6px 10px; font-size: 13px; margin-top: 4px; }
+
+  /* Table */
+  #table { flex-direction: column; height: 100%; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px;
+    background: rgba(0,0,0,.25); font-size: 14px; flex-wrap: wrap; }
+  .pill { background: rgba(255,255,255,.12); padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+  .trumpPill { background: #fff; color: var(--ink); font-weight: 800; }
+  .board { flex: 1; position: relative; min-height: 0; }
+  .player { position: absolute; text-align: center; font-size: 14px; }
+  .player .nm { font-weight: 700; padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.3); display: inline-block; }
+  .player.turn .nm { background: var(--gold); color: var(--ink); animation: pulse 1s infinite alternate; }
+  .player .meta { font-size: 12px; opacity: .8; margin-top: 3px; }
+  .player .off { color: #ff9c9c; }
+  @keyframes pulse { to { transform: scale(1.08); } }
+  .p1 { left: 8px; top: 45%; transform: translateY(-50%); }
+  .p2 { left: 50%; top: 10px; transform: translateX(-50%); }
+  .p3 { right: 8px; top: 45%; transform: translateY(-50%); }
+  .p0 { left: 50%; bottom: 6px; transform: translateX(-50%); }
+  .backs { display: flex; justify-content: center; margin-top: 4px; }
+  .backs i { width: 14px; height: 20px; border-radius: 3px; background: repeating-linear-gradient(45deg,#8b1e1e,#8b1e1e 3px,#a83232 3px,#a83232 6px);
+    border: 1px solid #fff; margin-left: -6px; }
+  .backs i:first-child { margin-left: 0; }
+
+  .trickArea { position: absolute; left: 50%; top: 45%; width: 200px; height: 200px; transform: translate(-50%,-50%); }
+  .trickArea .card { position: absolute; }
+  .t0 { left: 50%; bottom: 0; transform: translateX(-50%); }
+  .t1 { left: 0; top: 50%; transform: translateY(-50%) rotate(-6deg); }
+  .t2 { left: 50%; top: 0; transform: translateX(-50%); }
+  .t3 { right: 0; top: 50%; transform: translateY(-50%) rotate(6deg); }
+  .card.win { box-shadow: 0 0 0 3px var(--gold), 0 6px 14px rgba(0,0,0,.4); }
+  .center-msg { position: absolute; left: 50%; top: 24%; transform: translate(-50%,-50%); text-align: center;
+    background: rgba(0,0,0,.45); padding: 10px 14px; border-radius: 14px; width: max-content; max-width: 52%; font-size: 14px; }
+
+  /* Cards */
+  .card { width: 64px; height: 92px; background: #fff; border-radius: 8px; color: var(--ink); position: relative;
+    box-shadow: 0 3px 8px rgba(0,0,0,.35); font-weight: 800; flex: none; }
+  .card.red { color: var(--red); }
+  .card .tl { position: absolute; top: 4px; left: 6px; font-size: 17px; line-height: 1; text-align: center; }
+  .card .mid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 34px; }
+  .card.back { background: repeating-linear-gradient(45deg,#8b1e1e,#8b1e1e 6px,#a83232 6px,#a83232 12px); border: 3px solid #fff; }
+  .card.trumpSuit::after { content: "★"; position: absolute; right: 5px; bottom: 3px; font-size: 12px; color: var(--gold); }
+
+  .handWrap { padding: 6px 6px 12px; background: rgba(0,0,0,.2); }
+  .hint { text-align: center; font-size: 13px; min-height: 18px; margin-bottom: 4px; opacity: .9; }
+  .hand { display: flex; justify-content: center; padding-top: 14px; }
+  .hand .card { margin-left: -18px; transition: transform .12s; }
+  .hand .card:first-child { margin-left: 0; }
+  .hand .card.legal { cursor: pointer; }
+  .hand .card.dim { filter: brightness(.6); }
+  .hand .card.sel { transform: translateY(-16px); box-shadow: 0 0 0 3px var(--gold), 0 8px 16px rgba(0,0,0,.4); }
+
+  /* Overlays */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
+  .overlay.on { display: flex; }
+  /* Keep the chooser's 4 cards visible below the trump picker */
+  #trumpOverlay { bottom: 140px; background: rgba(0,0,0,.35); align-items: flex-end; }
+  #trumpOverlay .modal { padding: 12px 14px; }
+  #trumpOverlay .suits { margin: 8px 0; }
+  .modal { background: #20372b; border: 2px solid var(--gold); border-radius: 16px; padding: 18px; max-width: 380px; width: 100%; text-align: center; }
+  .modal h2 { margin: 0 0 6px; color: var(--gold); }
+  .suits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+  .suits button { font-size: 30px; padding: 10px 0; background: #fff; }
+  .suits button.red { color: var(--red); }
+  .blind { display: flex; gap: 8px; justify-content: center; margin: 10px 0; }
+  .blind .card { cursor: pointer; width: 56px; height: 80px; }
+  .timer { font-size: 26px; font-weight: 800; color: var(--gold); }
+  .small { font-size: 13px; opacity: .8; }
+
+  .log { position: absolute; left: 8px; bottom: 6px; font-size: 11px; opacity: .65; max-width: 30%; pointer-events: none; }
+  .toast { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); background: #b23333; padding: 8px 14px;
+    border-radius: 10px; z-index: 20; display: none; font-size: 14px; }
+
+  @media (max-width: 420px) {
+    .card { width: 52px; height: 76px; }
+    .card .tl { font-size: 14px; } .card .mid { font-size: 26px; }
+    .hand .card { margin-left: -14px; }
+    .trickArea { width: 170px; height: 180px; }
+    .log { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<div id="home" class="screen on">
+  <h1>LADU</h1>
+  <div class="sub">4 players · 2 teams · 32 cards</div>
+  <div class="box">
+    <input id="name" placeholder="Your name" maxlength="16">
+    <button id="createBtn">Create room</button>
+    <div class="row">
+      <input id="codeIn" placeholder="CODE" maxlength="4">
+      <button id="joinBtn" class="ghost">Join</button>
+    </div>
+  </div>
+</div>
+
+<!-- LOBBY -->
+<div id="lobby" class="screen">
+  <div class="small">Room code: share it with your friends</div>
+  <div class="code" id="lobbyCode">----</div>
+  <div class="small" id="lobbyUrl"></div>
+  <div class="seats" id="seats"></div>
+  <div class="small">Partners sit opposite each other: <b class="teamA">Team A</b> = seats 1 &amp; 3, <b class="teamB">Team B</b> = seats 2 &amp; 4</div>
+  <button id="startBtn" disabled>Start game</button>
+  <button id="leaveBtn" class="ghost">Leave room</button>
+</div>
+
+<!-- TABLE -->
+<div id="table" class="screen">
+  <div class="topbar">
+    <span class="pill" id="roomPill"></span>
+    <span class="pill trumpPill" id="trumpPill">Trump: ?</span>
+    <span class="pill" id="targetPill"></span>
+    <span class="pill" id="scorePill"></span>
+  </div>
+  <div class="board" id="board">
+    <div class="player p1" id="pl1"></div>
+    <div class="player p2" id="pl2"></div>
+    <div class="player p3" id="pl3"></div>
+    <div class="trickArea" id="trick"></div>
+    <div class="center-msg" id="centerMsg" style="display:none"></div>
+    <div class="log" id="log"></div>
+  </div>
+  <div class="handWrap">
+    <div class="hint" id="hint"></div>
+    <div class="hand" id="hand"></div>
+  </div>
+</div>
+
+<!-- TRUMP PICKER -->
+<div class="overlay" id="trumpOverlay">
+  <div class="modal">
+    <h2>Pick the trump (hukum)</h2>
+    <div class="small">Look at your 4 cards and choose a suit.</div>
+    <div class="timer" id="trumpTimer">2:00</div>
+    <div class="suits" id="suitBtns"></div>
+    <div class="small">Can't decide? Pick one of your next 4 cards face-down. Its suit becomes trump.</div>
+    <div class="blind" id="blindCards"></div>
+    <div class="small">If time runs out, a face-down card is picked for you.</div>
+  </div>
+</div>
+
+<!-- ROUND OVER -->
+<div class="overlay" id="roundOverlay">
+  <div class="modal" id="roundModal"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const SUIT_NAME = { S: 'Spades', H: 'Hearts', D: 'Diamonds', C: 'Clubs' };
+const RED = { H: 1, D: 1 };
+const TEAM = ['Team A', 'Team B'];
+const TEAMCLS = ['teamA', 'teamB'];
+const $ = (id) => document.getElementById(id);
+
+// A stable id per browser so a refresh puts you back in your seat.
+let token = localStorage.getItem('ladu_token');
+if (!token) { token = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('ladu_token', token); }
+$('name').value = localStorage.getItem('ladu_name') || '';
+
+const socket = io();
+let S = null;          // latest state from server
+let selected = null;   // card tapped once (tap again to play)
+let clockSkew = 0;
+
+function show(screen) {
+  for (const id of ['home', 'lobby', 'table']) $(id).classList.toggle('on', id === screen);
+}
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = 'none'), 2500);
+}
+function myName() {
+  const n = $('name').value.trim();
+  if (n) localStorage.setItem('ladu_name', n);
+  return n;
+}
+
+$('createBtn').onclick = () => {
+  if (!myName()) return toast('Enter your name first');
+  socket.emit('createRoom', { name: myName(), token });
+};
+$('joinBtn').onclick = () => {
+  if (!myName()) return toast('Enter your name first');
+  socket.emit('joinRoom', { code: $('codeIn').value, name: myName(), token });
+};
+$('codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
+$('startBtn').onclick = () => socket.emit('startGame');
+$('leaveBtn').onclick = () => { localStorage.removeItem('ladu_room'); location.href = location.pathname; };
+
+// Room code in the link (?room=ABCD) lets friends join with one tap.
+const urlRoom = new URLSearchParams(location.search).get('room');
+if (urlRoom) $('codeIn').value = urlRoom.toUpperCase();
+
+socket.on('connect', () => {
+  const code = localStorage.getItem('ladu_room');
+  if (code) socket.emit('joinRoom', { code, name: '', token });
+});
+socket.on('joined', ({ code }) => {
+  localStorage.setItem('ladu_room', code);
+  history.replaceState(null, '', '?room=' + code);
+});
+socket.on('errorMsg', (m) => {
+  if (m === 'No room with that code.' && localStorage.getItem('ladu_room') && !S) {
+    localStorage.removeItem('ladu_room'); // stale room from earlier
+  }
+  toast(m);
+});
+socket.on('state', (st) => {
+  S = st;
+  clockSkew = st.serverNow - Date.now();
+  if (S.legal && selected && !S.legal.includes(selected)) selected = null;
+  render();
+});
+
+function cardEl(c, extra = '') {
+  const d = document.createElement('div');
+  d.className = 'card ' + (RED[c.s] ? 'red ' : '') + (S && S.trump === c.s ? 'trumpSuit ' : '') + extra;
+  d.innerHTML = `<div class="tl">${c.r}<br>${SUIT[c.s]}</div><div class="mid">${SUIT[c.s]}</div>`;
+  return d;
+}
+const rel = (seat) => (seat - S.mySeat + 4) % 4;   // 0 me, 1 left, 2 partner, 3 right
+const nameOf = (seat) => S.seats[seat]?.name || '—';
+
+function render() {
+  if (!S) return;
+  if (S.phase === 'lobby') { renderLobby(); show('lobby'); hideOverlays(); return; }
+  show('table');
+  renderTable();
+}
+
+function renderLobby() {
+  $('lobbyCode').textContent = S.code;
+  $('lobbyUrl').textContent = location.origin + '/?room=' + S.code;
+  const box = $('seats'); box.innerHTML = '';
+  // Display order: seat1, seat2 / seat4, seat3 so partners appear diagonal like at a table
+  [0, 1, 3, 2].forEach((i) => {
+    const p = S.seats[i];
+    const d = document.createElement('div');
+    d.className = 'seat ' + (i % 2 ? 'B' : 'A');
+    d.innerHTML = `<div class="lbl">Seat ${i + 1} · ${TEAM[i % 2]}</div>`;
+    if (p) {
+      d.innerHTML += `<div class="nm">${esc(p.name)}${i === S.mySeat ? ' (you)' : ''}</div>`;
+    } else {
+      const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Sit here';
+      b.onclick = () => socket.emit('takeSeat', i);
+      d.appendChild(b);
+    }
+    box.appendChild(d);
+  });
+  const full = S.seats.every(Boolean);
+  $('startBtn').disabled = !full;
+  $('startBtn').textContent = full ? 'Start game' : `Waiting for players (${S.seats.filter(Boolean).length}/4)`;
+}
+
+function renderTable() {
+  const myTeam = S.mySeat % 2;
+  $('roomPill').textContent = `Room ${S.code} · Round ${S.roundNo}`;
+  $('trumpPill').innerHTML = S.trump
+    ? `Trump: <span style="color:${RED[S.trump] ? 'var(--red)' : 'var(--ink)'}">${SUIT[S.trump]} ${SUIT_NAME[S.trump]}</span>`
+    : 'Trump: choosing…';
+  const ct = S.chooserTeam;
+  const tw = S.tricksWon || [0, 0];
+  $('targetPill').innerHTML =
+    `<b class="${TEAMCLS[ct]}">${TEAM[ct]} ${tw[ct]}/5</b> · <b class="${TEAMCLS[1 - ct]}">${TEAM[1 - ct]} ${tw[1 - ct]}/4</b>`;
+  $('scorePill').innerHTML = scoreText(S.score);
+
+  // Other players
+  for (let seat = 0; seat < 4; seat++) {
+    const r = rel(seat);
+    if (r === 0) continue;
+    const p = S.seats[seat];
+    const el = $('pl' + r);
+    el.className = 'player p' + r + (S.turn === seat ? ' turn' : '');
+    const tags = [];
+    if (seat === S.chooser) tags.push('picks trump');
+    if (r === 2) tags.push('partner');
+    el.innerHTML = `<div class="nm ${TEAMCLS[seat % 2]}" style="${S.turn === seat ? '' : ''}">${esc(p?.name || '—')}</div>
+      <div class="meta">${TEAM[seat % 2]}${tags.length ? ' · ' + tags.join(' · ') : ''}${p && !p.connected ? ' · <span class="off">offline</span>' : ''}</div>
+      <div class="backs">${'<i></i>'.repeat(S.handCounts?.[seat] || 0)}</div>`;
+  }
+
+  // Trick in the middle (or the last finished one while paused)
+  const tr = $('trick'); tr.innerHTML = '';
+  const trick = S.trick || [];
+  let winSeat = null;
+  if (trick.length === 4) winSeat = winnerOf(trick, S.trump);
+  trick.forEach(({ seat, card }) => tr.appendChild(cardEl(card, 't' + rel(seat) + (seat === winSeat ? ' win' : ''))));
+
+  // Center message
+  const cm = $('centerMsg');
+  let msg = '';
+  if (S.phase === 'choosingTrump' && S.mySeat !== S.chooser) {
+    msg = `<b>${esc(nameOf(S.chooser))}</b> is choosing the trump…<br><span class="timer" id="waitTimer"></span>`;
+  } else if (trick.length === 4 && winSeat !== null) {
+    msg = '';
+  }
+  cm.style.display = msg ? 'block' : 'none';
+  cm.innerHTML = msg;
+
+  // Hint line
+  let hint = '';
+  if (S.phase === 'choosingTrump') hint = 'Your first 4 cards. The other 4 come after trump is chosen.';
+  else if (S.phase === 'playing') {
+    if (trick.length === 4) hint = `${esc(nameOf(winSeat))} wins this hand`;
+    else if (S.turn === S.mySeat) hint = selected ? 'Tap the card again to play it' : (trick.length ? `Your turn: follow ${SUIT_NAME[trick[0].card.s]} if you can` : 'Your turn: lead any card');
+    else hint = `Waiting for ${esc(nameOf(S.turn))}…`;
+  }
+  $('hint').innerHTML = hint;
+
+  // My hand
+  const h = $('hand'); h.innerHTML = '';
+  const myTurn = S.phase === 'playing' && S.turn === S.mySeat;
+  (S.hand || []).forEach((c) => {
+    const legal = myTurn && S.legal.includes(c.id);
+    const el = cardEl(c, (legal ? 'legal ' : '') + (myTurn && !legal ? 'dim ' : '') + (selected === c.id ? 'sel' : ''));
+    if (legal) el.onclick = () => {
+      if (selected === c.id) { socket.emit('playCard', c.id); selected = null; }
+      else selected = c.id;
+      render();
+    };
+    h.appendChild(el);
+  });
+
+  $('log').innerHTML = (S.log || []).slice(-4).map(esc).join('<br>');
+
+  renderTrumpPicker();
+  renderRoundOver();
+}
+
+function scoreText(sc) {
+  if (!sc || !sc.points) return 'Level (0 pts)';
+  return `<b class="${TEAMCLS[sc.team]}">${TEAM[sc.team]}: ${sc.points} pts</b>`;
+}
+
+function winnerOf(trick, trump) {
+  const V = { A: 8, K: 7, Q: 6, J: 5, '10': 4, '9': 3, '8': 2, '7': 1 };
+  const led = trick[0].card.s; let best = trick[0];
+  for (const t of trick.slice(1)) {
+    const a = best.card, b = t.card;
+    if ((b.s === trump && a.s !== trump) || (b.s === a.s && V[b.r] > V[a.r])) if (b.s === led || b.s === trump) best = t;
+  }
+  return best.seat;
+}
+
+function renderTrumpPicker() {
+  const ov = $('trumpOverlay');
+  const mine = S.phase === 'choosingTrump' && S.mySeat === S.chooser;
+  ov.classList.toggle('on', mine);
+  if (!mine) return;
+  const sb = $('suitBtns');
+  if (!sb.childElementCount) {
+    ['S', 'H', 'D', 'C'].forEach((s) => {
+      const b = document.createElement('button');
+      b.className = RED[s] ? 'red' : '';
+      b.innerHTML = SUIT[s];
+      b.title = SUIT_NAME[s];
+      b.onclick = () => socket.emit('chooseTrump', s);
+      sb.appendChild(b);
+    });
+  }
+  const bc = $('blindCards'); bc.innerHTML = '';
+  for (let i = 0; i < (S.blindCount || 0); i++) {
+    const d = document.createElement('div'); d.className = 'card back';
+    d.onclick = () => socket.emit('chooseBlind', i);
+    bc.appendChild(d);
+  }
+}
+
+function renderRoundOver() {
+  const ov = $('roundOverlay');
+  const over = S.phase === 'roundOver' && S.result;
+  ov.classList.toggle('on', !!over);
+  if (!over) return;
+  const { winnerTeam, tricksWon, scoreChange } = S.result;
+  const mine = winnerTeam === S.mySeat % 2;
+  const ct = S.chooserTeam;
+  $('roundModal').innerHTML = `
+    <h2>${mine ? 'You won the round! 🎉' : 'Round lost'}</h2>
+    <p><b class="${TEAMCLS[winnerTeam]}">${TEAM[winnerTeam]}</b> wins round ${S.roundNo}</p>
+    <p class="small">${TEAM[ct]} needed 5 and made ${tricksWon[ct]} · ${TEAM[1 - ct]} needed 4 and made ${tricksWon[1 - ct]}</p>
+    <p>Points: ${scoreText(scoreChange.before)} → ${scoreText(scoreChange.after)}</p>
+    <p class="small">Losing adds 8 points to the loser. Winning removes 4 from the team carrying points.</p>
+    <p class="small">Next round: <b>${esc(nameOf((S.chooser + 1) % 4))}</b> picks the trump.</p>
+    <button id="nextBtn">Next round</button>
+    ${S.isHost ? '<br><br><button class="ghost" id="resetBtn">Reset match (host)</button>' : ''}`;
+  $('nextBtn').onclick = () => socket.emit('nextRound');
+  if (S.isHost) $('resetBtn').onclick = () => { if (confirmReset()) socket.emit('resetMatch'); };
+}
+function confirmReset() { return true; } // kept simple: no browser dialogs
+
+function hideOverlays() { $('trumpOverlay').classList.remove('on'); $('roundOverlay').classList.remove('on'); }
+
+// Countdown for the trump timer
+setInterval(() => {
+  if (!S || S.phase !== 'choosingTrump' || !S.trumpDeadline) return;
+  const left = Math.max(0, Math.round((S.trumpDeadline - (Date.now() + clockSkew)) / 1000));
+  const txt = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  const a = $('trumpTimer'); if (a) a.textContent = txt;
+  const b = $('waitTimer'); if (b) b.textContent = txt;
+}, 250);
+
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+</script>
+</body>
+</html>

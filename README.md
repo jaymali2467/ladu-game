@@ -1,0 +1,58 @@
+# Ladu: the card game, in your browser
+
+A 4-player, 2-team trump card game. One laptop runs the game, and everyone plays on their phone through the browser. No app install needed.
+
+## Run it (first time)
+
+1. Install **Node.js** (the LTS version) from https://nodejs.org
+2. Unzip this folder, open a terminal in it (on Windows: open the folder, type `cmd` in the address bar, press Enter).
+3. Run:
+   ```
+   npm install
+   npm start
+   ```
+4. The terminal prints two addresses:
+   - `http://localhost:3000`: open this on the laptop itself
+   - `http://192.168.x.x:3000`: give this to friends on the **same Wi-Fi**
+5. One person taps **Create room** and shares the 4-letter code (or the link with `?room=CODE`). The others tap **Join**.
+6. When all 4 seats are full, tap **Start game**.
+
+**If friends can't connect:** Windows may ask to allow Node.js through the firewall the first time. Click **Allow** for private networks. Everyone must be on the same Wi-Fi, and phone hotspots work too.
+
+Stop the server with `Ctrl + C`.
+
+## Rules in this version
+
+- 32 cards (A K Q J 10 9 8 7 in each of 4 suits), 4 players. Partners sit opposite each other: seats 1 & 3 are **Team A**, seats 2 & 4 are **Team B**.
+- Everyone gets 4 cards. The **trump picker** looks at their 4 cards and chooses the trump (hukum).
+  - If they can't decide, they pick one of their next 4 cards face-down, and its suit becomes trump.
+  - They get **2 minutes**. If time runs out, a face-down card is picked for them.
+- Then everyone gets their other 4 cards (8 each), and 8 hands are played.
+- The trump picker's team must make **5 hands**, and the other team must make **4**. Since 5 + 4 = 9 but only 8 hands exist, exactly one team wins each round.
+- You must play the same suit as the first card if you have it. If you don't, you may play **any** card (trump or not).
+- Highest trump wins the hand; if no trump, highest card of the led suit wins. The winner leads the next hand.
+- **Who picks trump:** random in round 1, then it passes to the player on the left (which is always the other team).
+- **Who leads first:** the trump picker. *(Assumption, change in `game.js` → `leader` if your version differs.)*
+
+### Points
+Only one team carries points at a time.
+- Nobody has points → the losing team gets **+8**.
+- The team carrying points loses again → **+8** more.
+- The team carrying points wins → **−4**.
+
+Example: A wins round 1 → B has 8. B wins → B has 4. B wins → level. A then loses → A has 8.
+
+## Project layout
+
+| File | What it does |
+|---|---|
+| `game.js` | All the rules (dealing, legal moves, who wins a hand, scoring). Change rules here. |
+| `server.js` | Rooms, seats, timers, and sending each player only their own cards. |
+| `public/index.html` | Everything players see: home, lobby, table, trump picker. |
+| `test/simulate.js` | `npm test` checks the rules and plays 6 full rounds with 4 bot players. |
+
+Settings you can change when starting: `PORT=4000 npm start`, and `TRUMP_TIME_MS=60000` for a 1-minute trump timer.
+
+## Playing from different places (later)
+
+This runs on your Wi-Fi only. To play with friends elsewhere, the same code can be put on a host like Render or Railway. No code changes are needed, just deployment.

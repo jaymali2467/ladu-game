@@ -39,7 +39,7 @@ srv.stdout.once('data', async () => {
       await wait(5);
     }
     const tw = st.result.tricksWon;
-    assert.strictEqual(tw[0] + tw[1], 8);
+    assert.ok(tw[st.chooserTeam] === 5 || tw[1 - st.chooserTeam] === 4, 'stops when decided');
     console.log(`  round ${round}: picker seat ${st.chooser + 1}${st.seats[st.chooser].bot ? ' (bot)' : ' (me)'}, trump ${st.trump}, hands ${tw[0]}–${tw[1]}`);
     s.emit('nextRound');
   }

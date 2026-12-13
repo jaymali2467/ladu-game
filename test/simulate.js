@@ -124,10 +124,13 @@ srv.stdout.once('data', async () => {
     }
     await until(() => bots.every((b) => b.st.phase === 'roundOver'), 'round over');
     const st = bots[0].st;
-    assert.strictEqual(seen.size, 32, 'all 32 cards played exactly once');
     const tw = st.result.tricksWon;
-    assert.strictEqual(tw[0] + tw[1], 8);
-    const winner = tw[st.chooserTeam] >= 5 ? st.chooserTeam : 1 - st.chooserTeam;
+    assert.strictEqual(seen.size, (tw[0] + tw[1]) * 4, 'no card played twice');
+    // Round must stop exactly when one team reaches its target
+    const made5 = tw[st.chooserTeam] === 5 && tw[1 - st.chooserTeam] < 4;
+    const made4 = tw[1 - st.chooserTeam] === 4 && tw[st.chooserTeam] < 5;
+    assert.ok(made5 || made4, 'round ended right when decided: ' + tw);
+    const winner = made5 ? st.chooserTeam : 1 - st.chooserTeam;
     assert.strictEqual(st.result.winnerTeam, winner);
     G.applyScore(expectScore, winner);
     assert.deepStrictEqual({ team: st.score.team, points: st.score.points }, expectScore, 'score matches rules');

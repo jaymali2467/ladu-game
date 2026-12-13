@@ -7,6 +7,7 @@ const RANK_VALUE = Object.fromEntries(RANKS.map((r, i) => [r, RANKS.length - i])
 
 const HANDS_PER_ROUND = 8;
 const TARGET_FOR_CHOOSER_TEAM = 5;   // team that picks trump must make 5
+const TARGET_FOR_OTHER_TEAM = 4;     // the other team must make 4
 const POINTS_ON_LOSS = 8;            // losing team gets +8
 const POINTS_OFF_ON_WIN = 4;         // a team carrying points sheds 4 when it wins
 
@@ -149,10 +150,13 @@ function collectTrick(round, winner) {
   round.lastTrick = { cards: round.trick, winner };
   round.trick = [];
   round.leader = winner;
-  if (round.handsPlayed >= HANDS_PER_ROUND) {
-    const chooserMade = round.tricksWon[round.chooserTeam] >= TARGET_FOR_CHOOSER_TEAM;
+  // The round ends as soon as either team reaches its target; the rest
+  // of the hands can't change the result.
+  const chooserMade = round.tricksWon[round.chooserTeam] >= TARGET_FOR_CHOOSER_TEAM;
+  const otherMade = round.tricksWon[1 - round.chooserTeam] >= TARGET_FOR_OTHER_TEAM;
+  if (chooserMade || otherMade || round.handsPlayed >= HANDS_PER_ROUND) {
     const winnerTeam = chooserMade ? round.chooserTeam : 1 - round.chooserTeam;
-    round.result = { winnerTeam, tricksWon: round.tricksWon.slice() };
+    round.result = { winnerTeam, tricksWon: round.tricksWon.slice(), handsPlayed: round.handsPlayed };
     round.phase = 'roundOver';
     round.turn = null;
   } else {

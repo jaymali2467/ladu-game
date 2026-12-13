@@ -30,6 +30,7 @@ Stop the server with `Ctrl + C`.
 - Then everyone gets their other 4 cards (8 each), and 8 hands are played.
 - The trump picker's team must make **5 hands**, and the other team must make **4**. Since 5 + 4 = 9 but only 8 hands exist, exactly one team wins each round.
 - You must play the same suit as the first card if you have it. If you don't, you may play **any** card (trump or not).
+- The round stops as soon as one team reaches its target (the rest can't change the result).
 - Highest trump wins the hand; if no trump, highest card of the led suit wins. The winner leads the next hand.
 - **Who picks trump:** random in round 1, then it passes to the player on the left (which is always the other team).
 - **Who leads first:** the trump picker. *(Assumption, change in `game.js` → `leader` if your version differs.)*

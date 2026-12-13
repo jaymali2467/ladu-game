@@ -435,7 +435,7 @@ function renderRoundOver() {
   $('roundModal').innerHTML = `
     <h2>${mine ? 'You won the round! 🎉' : 'Round lost'}</h2>
     <p><b class="${TEAMCLS[winnerTeam]}">${TEAM[winnerTeam]}</b> wins round ${S.roundNo}</p>
-    <p class="small">${TEAM[ct]} needed 5 and made ${tricksWon[ct]} · ${TEAM[1 - ct]} needed 4 and made ${tricksWon[1 - ct]}</p>
+    <p class="small">${TEAM[ct]} needed 5 and made ${tricksWon[ct]} · ${TEAM[1 - ct]} needed 4 and made ${tricksWon[1 - ct]}${S.result.handsPlayed < 8 ? ` · decided after ${S.result.handsPlayed} hands` : ''}</p>
     <p>Points: ${scoreText(scoreChange.before)} → ${scoreText(scoreChange.after)}</p>
     <p class="small">Losing adds 8 points to the loser. Winning removes 4 from the team carrying points.</p>
     <p class="small">Next round: <b>${esc(nameOf((S.chooser + 1) % 4))}</b> picks the trump.</p>
